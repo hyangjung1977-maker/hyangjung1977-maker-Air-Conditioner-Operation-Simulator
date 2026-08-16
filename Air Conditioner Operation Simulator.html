@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>에어컨 작동 방식별 전력 소비 시뮬레이터</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', 'Malgun Gothic', sans-serif;
+            background: #0f172a;
+            color: #f8fafc;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .dashboard {
+            background: #1e293b;
+            border-radius: 16px;
+            padding: 30px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+            width: 850px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            border: 1px solid #334155;
+        }
+        h1 {
+            margin: 0;
+            font-size: 24px;
+            color: #38bdf8;
+            text-align: center;
+            letter-spacing: -0.5px;
+        }
+        .panel-container {
+            display: flex;
+            gap: 20px;
+        }
+        .controls {
+            flex: 1;
+            background: #0f172a;
+            padding: 25px;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            border: 1px solid #334155;
+        }
+        .viz {
+            flex: 2;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: #0f172a;
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid #334155;
+            position: relative;
+        }
+        canvas {
+            background: #020617;
+            border-radius: 8px;
+            border: 1px solid #1e293b;
+            width: 100%;
+            height: 350px;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        label {
+            font-size: 13px;
+            color: #94a3b8;
+            font-weight: 600;
+        }
+        .toggle-group {
+            display: flex;
+            gap: 10px;
+        }
+        button {
+            flex: 1;
+            padding: 12px 5px;
+            background: #334155;
+            border: 2px solid transparent;
+            color: #94a3b8;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: 0.2s;
+            font-weight: bold;
+            font-size: 13px;
+            line-height: 1.4;
+        }
+        button:hover { background: #475569; }
+        button.active {
+            background: #0369a1;
+            color: #ffffff;
+            border-color: #38bdf8;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
+        }
+        input[type=range] {
+            width: 100%;
+            cursor: pointer;
+            accent-color: #38bdf8;
+        }
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: auto;
+        }
+        .metric {
+            text-align: center;
+            padding: 15px 10px;
+            background: #1e293b;
+            border-radius: 8px;
+            border: 1px solid #334155;
+        }
+        .metric.full {
+            grid-column: span 2;
+        }
+        .metric-title {
+            font-size: 12px;
+            color: #94a3b8;
+            margin-bottom: 5px;
+        }
+        .metric-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #f8fafc;
+            transition: color 0.3s;
+        }
+        .text-blue { color: #38bdf8 !important; }
+        .text-red { color: #f87171 !important; }
+        .text-green { color: #4ade80 !important; }
+        
+        .description {
+            font-size: 13px;
+            color: #64748b;
+            text-align: center;
+            margin-top: 15px;
+            line-height: 1.5;
+            height: 40px;
+        }
+    </style>
+</head>
+<body>
+    <div class="dashboard">
+        <h1>에어컨 작동 방식별 전력 소비 시뮬레이터</h1>
+        
+        <div class="panel-container">
+            <!-- 좌측 컨트롤 패널 -->
+            <div class="controls">
+                <div class="control-group">
+                    <label>에어컨 종류 (AC Type)</label>
+                    <div class="toggle-group">
+                        <button id="btn-constant" class="active">5등급 정속형<br>(On/Off 반복)</button>
+                        <button id="btn-inverter">1등급 인버터형<br>(미세 조절)</button>
+                    </div>
+                </div>
+                
+                <div class="control-group">
+                    <label>목표 온도 설정 (Target Temp): <span id="target-val" style="color:#f8fafc;">24</span>°C</label>
+                    <input type="range" id="target-slider" min="18" max="28" value="24">
+                </div>
+
+                <div class="metrics-grid">
+                    <div class="metric">
+                        <div class="metric-title">실내 온도</div>
+                        <div id="temp-val" class="metric-value">30.0°C</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-title">현재 출력</div>
+                        <div id="power-val" class="metric-value text-red">100%</div>
+                    </div>
+                    <div class="metric full">
+                        <div class="metric-title">누적 전력 소모량</div>
+                        <div id="total-val" class="metric-value text-green">0 Wh</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 우측 캔버스 비주얼 패널 -->
+            <div class="viz">
+                <canvas id="simCanvas" width="500" height="350"></canvas>
+                <div class="description" id="desc-text">
+                    목표 온도에 도달할 때까지 100% 출력으로 작동한 뒤 멈춥니다.<br>온도가 요동치며 전력 낭비가 큽니다.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Simulation State
+        let mode = 'constant';
+        let targetTemp = 24;
+        let currentTemp = 30.0;
+        let currentPower = 100; // 0 to 100%
+        let totalPower = 0;
+        let isConstantOn = true;
+        
+        // Particles
+        let roomParticles = [];
+        let windParticles = [];
+
+        // Initialize room air particles
+        for(let i=0; i<150; i++) {
+            roomParticles.push({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                vx: (Math.random() - 0.5) * 1.5,
+                vy: (Math.random() - 0.5) * 1.5,
+                baseSpeed: Math.random() * 0.5 + 0.5
+            });
+        }
+
+        // DOM Elements
+        const btnConst = document.getElementById('btn-constant');
+        const btnInv = document.getElementById('btn-inverter');
+        const slider = document.getElementById('target-slider');
+        const targetValText = document.getElementById('target-val');
+        const tempVal = document.getElementById('temp-val');
+        const powerVal = document.getElementById('power-val');
+        const totalVal = document.getElementById('total-val');
+        const descText = document.getElementById('desc-text');
+
+        // Reset function when switching modes
+        function resetSim(newMode) {
+            mode = newMode;
+            currentTemp = 30.0;
+            totalPower = 0;
+            currentPower = 100;
+            isConstantOn = true;
+            windParticles = [];
+            
+            if(mode === 'constant') {
+                btnConst.classList.add('active');
+                btnInv.classList.remove('active');
+                descText.innerHTML = "목표 온도에 도달할 때까지 100% 출력으로 작동한 뒤 멈춥니다.<br>온도가 요동치며 전력 낭비가 큽니다.";
+            } else {
+                btnInv.classList.add('active');
+                btnConst.classList.remove('active');
+                descText.innerHTML = "목표 온도에 가까워지면 출력을 부드럽게 낮춰 온도를 유지합니다.<br>방이 일정한 온도로 쾌적하게 유지되며 전력을 아낍니다.";
+            }
+        }
+
+        // Event Listeners
+        btnConst.onclick = () => resetSim('constant');
+        btnInv.onclick = () => resetSim('inverter');
+        slider.oninput = (e) => {
+            targetTemp = parseInt(e.target.value);
+            targetValText.innerText = targetTemp;
+        };
+
+        // Helper: Map temperature to RGB color
+        function getTempColor(temp) {
+            // Map 18C (Blue) to 32C (Red)
+            let t = Math.max(18, Math.min(32, temp));
+            let ratio = (t - 18) / (32 - 18); // 0.0 (cold) to 1.0 (hot)
+            
+            let r = Math.floor(ratio * 255);
+            let b = Math.floor((1 - ratio) * 255);
+            let g = Math.floor(40 + (1 - Math.abs(ratio - 0.5)*2) * 50); // Slight green in middle
+            
+            return `rgb(${r}, ${g}, ${b})`;
+        }
+
+        function updateLogic() {
+            // 외부 열 유입 (방은 서서히 더워짐)
+            const heatInflow = 0.015;
+            currentTemp += heatInflow;
+
+            // 에어컨 로직
+            if (mode === 'constant') {
+                // 5등급 정속형: 100% 켜지거나 0% 꺼짐
+                if (currentTemp > targetTemp + 1.0) isConstantOn = true;
+                if (currentTemp < targetTemp - 1.0) isConstantOn = false;
+                
+                currentPower = isConstantOn ? 100 : 0;
+            } else {
+                // 1등급 인버터형: 온도 차이에 비례해 출력 조절 (최소 10%, 최대 100%)
+                let diff = currentTemp - targetTemp;
+                
+                if (diff > 2.0) {
+                    currentPower = 100;
+                } else if (diff > 0) {
+                    // 0~2도 차이일 때 10% ~ 100% 사이로 비례 조절
+                    currentPower = 10 + (diff / 2.0) * 90; 
+                } else {
+                    // 목표 도달 시 최소 전력(10%)으로 온도만 유지
+                    currentPower = 10;
+                }
+            }
+
+            // 냉각 효과 적용
+            const coolingPower = (currentPower / 100) * 0.04;
+            currentTemp -= coolingPower;
+            
+            // 온도 제한
+            if(currentTemp > 35) currentTemp = 35;
+            if(currentTemp < 16) currentTemp = 16;
+
+            // 전력 누적 (초당 쌓이는 에너지)
+            totalPower += currentPower * 0.05;
+
+            // UI 업데이트
+            tempVal.innerText = currentTemp.toFixed(1) + '°C';
+            powerVal.innerText = Math.round(currentPower) + '%';
+            totalVal.innerText = Math.round(totalPower) + ' Wh';
+
+            // 색상 효과 적용
+            tempVal.style.color = getTempColor(currentTemp);
+            
+            if (currentPower > 80) powerVal.className = 'metric-value text-red';
+            else if (currentPower > 30) powerVal.className = 'metric-value text-blue';
+            else if (currentPower > 0) powerVal.className = 'metric-value text-green';
+            else powerVal.className = 'metric-value'; // gray
+        }
+
+        function draw() {
+            updateLogic();
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // 1. 배경 입자(방 공기) 렌더링
+            let roomColor = getTempColor(currentTemp);
+            let particleSpeedMult = (currentTemp / 24); // 더울수록 빨리 움직임
+
+            for(let p of roomParticles) {
+                p.x += p.vx * particleSpeedMult;
+                p.y += p.vy * particleSpeedMult;
+                
+                // 화면 밖으로 나가면 반대편에서 나옴
+                if(p.x < 0) p.x = canvas.width;
+                if(p.x > canvas.width) p.x = 0;
+                if(p.y < 0) p.y = canvas.height;
+                if(p.y > canvas.height) p.y = 0;
+                
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 3, 0, Math.PI*2);
+                ctx.fillStyle = roomColor;
+                ctx.globalAlpha = 0.6;
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1.0;
+
+            // 2. 에어컨 본체 그리기 (좌측 상단)
+            const acX = 20, acY = 20, acW = 120, acH = 45;
+            // 본체 그림자
+            ctx.shadowColor = 'rgba(0,0,0,0.5)';
+            ctx.shadowBlur = 10;
+            ctx.fillStyle = '#cbd5e1';
+            ctx.beginPath();
+            ctx.roundRect(acX, acY, acW, acH, 8);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            
+            // 본체 디테일
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(acX + 10, acY + 30, acW - 20, 5); // 바람 나오는 곳
+            ctx.fillStyle = '#0f172a';
+            ctx.font = 'bold 12px sans-serif';
+            ctx.fillText("AIR CON", acX + 35, acY + 20);
+            
+            // 작동 램프
+            ctx.beginPath();
+            ctx.arc(acX + 105, acY + 18, 4, 0, Math.PI*2);
+            if(currentPower > 0) {
+                ctx.fillStyle = '#4ade80';
+                ctx.shadowColor = '#4ade80';
+                ctx.shadowBlur = 8;
+            } else {
+                ctx.fillStyle = '#475569';
+            }
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // 3. 차가운 바람 입자(Wind Particles) 생성 및 렌더링
+            if(currentPower > 0) {
+                // 출력에 비례해서 바람 입자 생성
+                let windRate = currentPower / 20; 
+                if(Math.random() * 5 < windRate) {
+                    windParticles.push({
+                        x: acX + 20 + Math.random()*(acW - 40),
+                        y: acY + 35,
+                        vx: 1 + Math.random()*2,      // 오른쪽 아래로 뿜어짐
+                        vy: 1.5 + Math.random()*2 + (currentPower/50), 
+                        life: 1.0,
+                        size: Math.random() * 3 + 2
+                    });
+                }
+            }
+
+            for(let i=windParticles.length-1; i>=0; i--) {
+                let w = windParticles[i];
+                w.x += w.vx;
+                w.y += w.vy;
+                w.life -= 0.015;
+                
+                ctx.beginPath();
+                ctx.arc(w.x, w.y, w.size, 0, Math.PI*2);
+                ctx.fillStyle = `rgba(125, 211, 252, ${w.life})`; // 밝은 하늘색
+                ctx.fill();
+                
+                if(w.life <= 0 || w.y > canvas.height || w.x > canvas.width) {
+                    windParticles.splice(i, 1);
+                }
+            }
+            
+            requestAnimationFrame(draw);
+        }
+        
+        // 애니메이션 시작
+        draw();
+    </script>
+</body>
+</html>
